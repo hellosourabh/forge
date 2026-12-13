@@ -1,3 +1,4 @@
+import {markdown} from './markdown.mjs'
 import {emitKeypressEvents} from 'node:readline'
 import {runs} from './project.mjs'
 
@@ -10,14 +11,14 @@ export function render(items,index=0,tab=0,width=100,height=35,offset=0,color=fa
   const head=['FORGE   /   '+tabs[tab].toUpperCase()+'     '+(index+1)+' of '+items.length+'     '+s.id.slice(0,8)+'     '+duration(s.started,s.finished),
     s.stage+'    '+s.goal,'─'.repeat(width-1)]
   const sum=k=>s.usage.reduce((n,u)=>n+(u[k]||0),0)
-  const workers=(s.workers||[]).map(w=>'  '+w.id+'   '+w.status.padEnd(11)+' '+duration(w.started,w.finished).padEnd(7)+' '+w.task)
+  const workers=(s.workers||[]).map(w=>'  '+w.id+'   '+w.status.padEnd(11)+' '+duration(w.started,w.finished).padEnd(7)+' '+markdown(w.task))
   const body=tab===1?workers.concat(s.workers?.flatMap(w=>w.error?[w.error]:w.files?.map(f=>w.id+'   '+f)??[])??[]):
     tab===2?s.history.map((h,i)=>(i+1)+'   '+h):
-    tab===3?['Recalled decisions',...(s.recalled||[]).map(m=>m.note),'Review note',s.memory||'None yet']:
+    tab===3?['Recalled decisions',...(s.recalled||[]).map(m=>markdown(m.note)),'Review note',markdown(s.memory||'None yet')]:
     ['CODEX    '+sum('input_tokens')+' input    '+sum('cached_input_tokens')+' cached    '+sum('output_tokens')+' output',
      'CURSOR   '+workers.length+' build workers    '+(s.recalled?.length||0)+' decisions recalled',...workers,
      'CHECKS   '+(s.checks?.map(c=>c.label+' '+c.status).join('   ')||'Waiting'),
-     'RECENT   '+s.history.slice(-4).join('  >  '),s.error||s.review||s.plan||'','Worktree   '+s.cwd]
+     'RECENT   '+s.history.slice(-4).join('  >  '),s.error||markdown(s.review||s.plan||''),'Worktree   '+s.cwd]
   const wrap=body.flatMap(row=>clean(row).match(new RegExp('.{1,'+(width-1)+'}','gu'))||[''])
   const n=Math.max(1,height-6)
   const start=Math.min(Math.max(0,wrap.length-n),offset)

@@ -14,7 +14,7 @@ Try a conversation like this.
 › Add a regression test for the second one.
 ```
 
-The first request asks whether you trust this project and its worktrees. Confirm only for projects you trust. Cursor uses read-only ask mode to answer and resolve follow-ups. For edits, Forge displays a task and test command before you approve a build. If Cursor answers instead of proposing an edit, use `/build` followed by your goal. A build starts from clean committed HEAD in a fresh worktree. The original checkout stays unchanged even after tests pass. Use `/diff` to inspect the latest approved patch.
+In ask mode, the first request asks whether you trust this project and its worktrees. Confirm only for projects you trust. Cursor uses read-only ask mode to answer and resolve follow-ups. For edits, Forge displays the task and test command and requests confirmation in ask mode. If Cursor answers instead of proposing an edit, use `/build` followed by your goal. A build starts from clean committed HEAD in a fresh worktree. The original checkout stays unchanged even after tests pass. Use `/diff` to inspect the latest approved patch.
 
 | Command | Action |
 | --- | --- |
@@ -22,13 +22,25 @@ The first request asks whether you trust this project and its worktrees. Confirm
 | `/ask`, `/plan`, `/review` | Ask, plan or inspect changes in read-only mode |
 | `/build <goal>` | Propose an explicit build |
 | `/test node --test`, `/workers 3` | Set checks and concurrency for this session |
+| `/permissions` | Show the current access mode or change it with `ask` or `full` |
 | `/status`, `/dashboard`, `/diff`, `/memory` | Inspect local status, results and project memory |
 | `/new`, `/resume`, `/clear` | Reset context, select the last project chat or clear the screen |
 | `/doctor`, `/exit` | Inspect installed tools or leave Forge |
 
-Use Tab to complete commands, Up for history and Ctrl+C to cancel. Use Ctrl+Left and Ctrl+Right to move by word, Ctrl+W to delete the previous word and Backspace or Delete to edit one character. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor after your confirmation. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
+Use Tab to complete commands, Up for history and Ctrl+C to cancel. Use Ctrl+Left and Ctrl+Right to move by word, Ctrl+W to delete the previous word and Backspace or Delete to edit one character. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor once trusted. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
 
-Checks are inferred for Laravel, Node projects with a test script, Rust, Go and projects with pytest.ini. For paths with spaces use JSON, for example `/test ["node","tests/my test.mjs"]`. An approved test command can execute project code. Only Forge's local evidence tool is explicitly preapproved in the review and diagnosis sessions. Other tools keep their configured permissions.
+Checks are inferred for Laravel, Node projects with a test script, Rust, Go and projects with pytest.ini. For paths with spaces use JSON, for example `/test ["node","tests/my test.mjs"]`. An approved test command can execute project code. In ask mode only Forge's local evidence tool is explicitly preapproved in review and diagnosis sessions.
+
+## Permissions and display
+
+Use `/permissions` in Forge or `forge permissions` in the shell. The setting is stored in the user's Forge directory in permissions.json and applies to Forge projects, including scripted runs. A new installation defaults to ask. Standalone Cursor and Codex configuration stays unchanged.
+
+- `/permissions ask` restores confirmation prompts, the Codex read-only sandbox and normal Cursor permissions.
+- `/permissions full` starts builds automatically and lets both agents run unsandboxed commands without routine approval prompts. Cursor trusts the workspace and automatically approves MCP servers. Use this only with trusted projects, tools and test scripts. Commands can access files outside the checkout. Explicit denials, account permissions and OS restrictions still apply.
+
+Use `forge permissions ask` or `forge permissions full` outside the UI. Reopen older sessions after changing modes elsewhere. Agent roles stay the same. Chat uses Cursor ask mode, Cursor builds in worktrees and Codex plans and reviews. Checks, evidence review and manual integration still apply.
+
+Chat, plans and review summaries display Markdown emphasis and headings in the terminal. Inline code, fenced code and patch text preserve literal asterisks.
 
 ## Scripted use on Windows
 
@@ -87,7 +99,7 @@ Use `node $forge memory` to list currently eligible notes or `node $forge memory
 
 No application token cap or routine Codex polling. Each decision starts a new session. The evidence tool accepts an integer id and optional inclusive start and end lines. Omit id for the manifest. Forge records requested ranges, which verifies retrieval only. It cannot guarantee model comprehension, client-side delivery without truncation, or test adequacy. Provider context limits and usage policies still apply. Reported Codex turn usage is saved in state.json. No savings estimate is assumed.
 
-Run data includes raw agent output, diffs and test logs. Protect it as source code. A worktree shares Git metadata and is not a security sandbox. Use trusted projects, agents and tests only. Review changes to tests themselves. The runner does not bypass CLI permission prompts. On failure inspect state.json and the corresponding .err files before starting a new run. There is no automatic resume or cross-project recall.
+Run data includes raw agent output, diffs and test logs. Protect it as source code. A worktree shares Git metadata and is not a security sandbox. Use trusted projects, agents and tests only. Review changes to tests themselves. Full mode disables agent sandboxing and approval prompts. On failure inspect state.json and the corresponding .err files before starting a new run. There is no automatic resume or cross-project recall.
 
 ## Verification
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {permissions,permissionLabel,cursorFlags,codexFlags} from './permissions.mjs'
 import {runsRoot,memory} from './project.mjs'
 import {dashboard} from './dashboard.mjs'
 import {parallel} from './workers.mjs'
@@ -54,6 +55,7 @@ const schema={type:'object',additionalProperties:false,required:['decision','det
   properties:{decision:{type:'string',enum:['build','approve','revise','blocked']},details:{type:'string'}}}
 
 async function run(goal,tests,count,trust){
+  const mode=permissions()
   if(!goal?.trim()||!tests.length)throw Error('Usage: forge run "goal" -- executable [test arguments...]')
   const repo=git(process.cwd(),'rev-parse','--show-toplevel').trim()
   if(git(repo,'status','--porcelain').trim())throw Error('Start from a clean committed Git checkout.')
@@ -61,7 +63,7 @@ async function run(goal,tests,count,trust){
   const dir=join(runsRoot(repo),randomUUID())
   mkdirSync(dir,{recursive:true})
   const cwd=join(dir,'work')
-  const state={repo,goal,base,tests,cwd,started:Date.now(),usage:[],history:[],checks:[],workers:[]}
+  const state={repo,goal,permissions:mode,base,tests,cwd,started:Date.now(),usage:[],history:[],checks:[],workers:[]}
   const save=()=>{
     writeFileSync(join(dir,'state.tmp'),json(state,null,2))
     renameSync(join(dir,'state.tmp'),join(dir,'state.json'))
@@ -91,7 +93,7 @@ async function run(goal,tests,count,trust){
       prompt='Follow the task in '+handoff+'. Leave that file unchanged.'
     }
     try {
-      const code=await execute([...adapter('cursor'),'-p','--output-format','json','--workspace',workspace,...(trust?['--trust']:[]),...(ask?['--mode','ask']:[]),prompt],workspace,file)
+      const code=await execute([...adapter('cursor'),'-p','--output-format','json','--workspace',workspace,...cursorFlags(mode,trust),...(ask?['--mode','ask']:[]),prompt],workspace,file)
       if(code!==0)throw Error('Cursor failed. Check '+file+' and .err')
       const out=JSON.parse(read(file))
       if(out.is_error||typeof out.result!=='string'||!out.result.trim())throw Error('Cursor returned no usable result: '+file)
@@ -111,7 +113,7 @@ async function run(goal,tests,count,trust){
       output.properties.memory={type:'string'}
     }
     writeFileSync(join(dir,'schema.json'),json(output))
-    const args=[...adapter('codex'),'exec','--ephemeral','--sandbox','read-only','--json','--output-schema',join(dir,'schema.json'),'-o',file+'.json']
+    const args=[...adapter('codex'),'exec','--ephemeral',...codexFlags(mode),'--json','--output-schema',join(dir,'schema.json'),'-o',file+'.json']
     if(evidence){
       const config={command:process.execPath,args:[self,'mcp',evidence],required:true,enabled_tools:['evidence'],'tools.evidence.approval_mode':'approve'}
       for(const [key,val] of Object.entries(config))args.push('-c','mcp_servers.forge.'+key+'='+json(val))
@@ -236,6 +238,7 @@ try{
     const {interactive}=await import('./interactive.mjs')
     await interactive({self,git,adapter})
   }
+  else if(cmd==='permissions')console.log(permissionLabel(permissions(args[0])))
   else if(cmd==='mcp')serve(resolve(args[0]))
   else if(cmd==='run'){
     const sep=args.indexOf('--')
@@ -258,7 +261,7 @@ try{
       console.log(name,execFileSync(exe,[...prefix,'--version'],{encoding:'utf8'}).trim())
     }
   }else{
-    console.log('forge [chat] | forge doctor | forge run "goal" [--workers N] -- executable [args...] | forge dashboard [--once] | forge memory [query] | forge mcp <evidence-directory>')
+    console.log('forge [chat] | forge permissions [ask|full] | forge doctor | forge run "goal" [--workers N] -- executable [args...] | forge dashboard [--once] | forge memory [query] | forge mcp <evidence-directory>')
     if(!['--help','-h'].includes(cmd))process.exitCode=1
   }
 }catch(e){console.error(e.message);process.exitCode=1}

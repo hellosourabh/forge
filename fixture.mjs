@@ -8,7 +8,10 @@ if(args[0]==='exec'){
   let decision='build'
   const tasks=prompt.includes('independent tasks')?['first file','second file']:undefined
   if(mode==='recall'&&out.endsWith('plan.json'))assert(prompt.includes('Keep feature files separate'))
-  assert(args.includes('read-only'))
+  if(mode==='full'){
+    assert(args.includes('--dangerously-bypass-approvals-and-sandbox'))
+    assert(!args.includes('read-only'))
+  }else assert(args.includes('read-only'))
   if(out.includes('review-')){
     assert(!prompt.includes('private-test-log'))
     const params=JSON.parse(args.find(a=>a.startsWith('mcp_servers.forge.args=')).split('=').slice(1).join('='))
@@ -32,10 +35,14 @@ if(args[0]==='exec'){
   console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:120,cached_input_tokens:20,output_tokens:5}}))
 }else if(args[0]==='-p'){
   const p=args.at(-1)
+  if(mode==='full'){
+    for(const flag of ['--force','--trust','--approve-mcps'])assert(args.includes(flag))
+    assert.equal(args[args.indexOf('--sandbox')+1],'disabled')
+  }else assert(!args.includes('--force'))
   if(p.includes('You are the conversational part of Forge')){
     assert(args.includes('ask'))
     assert(args.includes('--trust'))
-    const result=p.includes('Add a new file')?'Checking the repo.FORGE_BUILD\nCreate new file.txt':args.includes('--resume')?'resumed reply':'first reply'
+    const result=p.includes('Add a new file')?'Checking the repo.FORGE_BUILD\nCreate new file.txt':args.includes('--resume')?'resumed reply':'**first reply**'
     console.log(JSON.stringify({result,session_id:'local-chat'}))
     process.exit(0)
   }

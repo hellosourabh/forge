@@ -21,11 +21,11 @@ for(const [mode,expected] of Object.entries({parallel:'approved-pending-human',w
     git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','-qm','initial')
     if(mode==='dirty')writeFileSync(join(cwd,'original'),'pending')
     const multi=['parallel','overlap','workerfail'].includes(mode)
-    const r=spawnSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),'run','implement "feature" & keep paths',...(multi?['--workers','2']:[]),'--',process.execPath,fixture],{cwd,encoding:'utf8',env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:mode}})
+    const r=spawnSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),'run','implement "feature" & keep paths',...(multi?['--workers','2']:[]),'--',process.execPath,fixture],{cwd,encoding:'utf8',env:{...process.env,FORGE_HOME:join(temp,'settings'),FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:mode}})
     assert(r.stderr.includes(expected),r.stderr)
     assert.equal(r.status,expected==='approved-pending-human'?0:1)
     assert(!existsSync(join(cwd,'new file.txt')))
-    const cli=(...args)=>execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),...args],{cwd,encoding:'utf8',env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:'recall'},stdio:'pipe'})
+    const cli=(...args)=>execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),...args],{cwd,encoding:'utf8',env:{...process.env,FORGE_HOME:join(temp,'settings'),FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:'recall'},stdio:'pipe'})
     if(multi){
       const dir=r.stderr.split(/\r?\n/)[0].slice('Run directory: '.length)
       const state=JSON.parse(readFileSync(join(dir,'state.json'),'utf8'))
@@ -105,9 +105,10 @@ test('bare forge handles chat, resume, refusal, consent and build review',t=>{
   git('add','.')
   git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','-qm','initial')
   const home=join(temp,'state')
+  let scenario='chat'
   const chat=(...lines)=>execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs')],{
     cwd,input:lines.concat('/exit','').join('\n'),encoding:'utf8',
-    env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,FORGE_HOME:home,SCENARIO:'chat'}
+    env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,FORGE_HOME:home,SCENARIO:scenario}
   })
   const refused=chat('Explain this project','n')
   assert(!existsSync(home))
@@ -115,6 +116,7 @@ test('bare forge handles chat, resume, refusal, consent and build review',t=>{
   const first=chat('/help','/workers 0','/status','Hello','y','And then?','/new','Hello')
   assert.match(first,/positive integer/)
   assert.match(first,/first reply[\s\S]*resumed reply[\s\S]*first reply/)
+  assert.doesNotMatch(first,/\*\*first reply\*\*/)
   const resume=chat('/resume','/ask Remember?','y')
   assert.match(resume,/resumed reply/)
   const setChecks='/test '+JSON.stringify([process.execPath,fixture])
@@ -125,6 +127,14 @@ test('bare forge handles chat, resume, refusal, consent and build review',t=>{
   assert.match(built,/ready for your review/)
   assert.match(built,/diff --git/)
   assert.match(built,/approved-pending-human/)
+  assert.match(chat('/permissions full'),/automatic approvals/)
+  scenario='full'
+  const automatic=chat(setChecks,'Add a new file','/status')
+  assert.match(automatic,/Starting build[\s\S]*ready for your review/)
+  assert.doesNotMatch(automatic,/Build skipped|Confirmed builds/)
+  assert.match(chat('/permissions ask'),/Ask before building/)
+  scenario='chat'
+  assert.doesNotMatch(chat('Hello','n'),/first reply/)
   assert.equal(git('status','--porcelain'),'')
 })
 
@@ -160,4 +170,12 @@ test('Windows prompt edits characters and words with inherited TERM=dumb',async 
   assert.deepEqual(submitted,['edit only that'])
   type('\x1b[A','\x01','please ','\x05','!','\r')
   assert.equal(submitted[1],'please edit only that!')
+})
+test('terminal Markdown formats prose, strips injected escapes and preserves code',async()=>{
+  const {markdown}=await import('./markdown.mjs')
+  const source='## **Hello**\n* **A** and **B**\n`a ** b`\n```js\nx ** 2\n```'
+  assert.equal(markdown(source),'Hello\n• A and B\na ** b\nx ** 2')
+  assert.equal(markdown('**Important**',true),'\x1b[1mImportant\x1b[0m')
+  assert.equal(markdown('\x1b[2J**Safe**'),'Safe')
+  assert.equal(markdown('**Run `a ** b` now**'),'Run a ** b now')
 })

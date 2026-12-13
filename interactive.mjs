@@ -1,3 +1,5 @@
+import {permissions,permissionLabel,cursorFlags} from './permissions.mjs'
+import {markdown} from './markdown.mjs'
 import { createInterface } from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -14,6 +16,7 @@ const commands = {
   '/plan': 'Plan a change without editing files',
   '/build': 'Propose a build from an explicit goal',
   '/review': 'Review current changes without editing',
+  '/permissions': 'Show or set Forge access for all projects (ask or full)',
   '/workers': 'Set maximum parallel workers, e.g. /workers 3',
   '/test': 'Set checks, e.g. /test node --test',
   '/status': 'Show branch, settings and latest run',
@@ -108,6 +111,9 @@ export async function interactive({self,git,adapter}) {
   const tty=Boolean(stdin.isTTY && stdout.isTTY)
   const color=(code,s)=>tty&&!process.env.NO_COLOR?'\x1b['+code+'m'+s+'\x1b[0m':s
   const accent=s=>color('1;36',s), muted=s=>color('90',s)
+  const prose=s=>markdown(s,tty&&!process.env.NO_COLOR)
+  let access=permissions()
+  const showAccess=()=>say('  '+color(access==='full'?'1;33':'90',permissionLabel(access)))
   const say=s=>stdout.write(s+'\n')
   let repo
   try {repo=git(process.cwd(),'rev-parse','--show-toplevel').trim()} catch {}
@@ -124,6 +130,7 @@ export async function interactive({self,git,adapter}) {
     say('\n  '+accent('◆  FORGE')+'   '+muted('0.3')+'     '+clean(basename(project))+'  '+muted(clean(branch())))
     say('  '+muted('Cursor  /  chat & implementation     Codex  /  planning & review'))
     say('  '+muted(clean(settings())))
+    showAccess()
     say('\n  Ask about the code or describe a change.')
     say('  '+muted('/help  commands    Tab  complete    ↑  history    Ctrl+C  cancel')+'\n')
   }
@@ -162,7 +169,7 @@ export async function interactive({self,git,adapter}) {
     return /^y(es)?$/i.test(answer||'')
   }
   async function trust(){
-    if(trusted)return true
+    if(access==='full'||trusted)return true
     say('  '+clean(project))
     say('  Cursor can inspect this project. Confirmed builds can run code in new worktrees.')
     trusted=await approve('Trust this project and its worktrees for this session?')
@@ -193,7 +200,7 @@ export async function interactive({self,git,adapter}) {
       lastBuild?'Last build result, in a separate worktree: '+JSON.stringify(lastBuild):'',
       'User request: '+text
     ].join('\n')
-    const args=[...adapter('cursor'),'-p','--mode','ask','--trust','--output-format','json','--workspace',project]
+    const args=[...adapter('cursor'),'-p','--mode','ask',...cursorFlags(access,true),'--output-format','json','--workspace',project]
     if(session)args.push('--resume',session)
     args.push(prompt)
     const raw=await busy('Cursor  ·  reading',signal=>childProcess(args,cwd,null,signal))
@@ -213,20 +220,20 @@ export async function interactive({self,git,adapter}) {
       const task=answer.slice(marker+'FORGE_BUILD'.length).trim()
       if(task)return build(task)
     }
-    say('\n  '+accent('Cursor')+'\n'+clean(answer))
+    say('\n  '+accent('Cursor')+'\n'+prose(answer))
   }
   async function build(task){
     if(!repo)throw Error('Start Forge inside a Git repository to build.')
     if(!tests.length)throw Error('No test command detected. Set /test first, then use /build with your goal.')
     if(git(repo,'status','--porcelain').trim())throw Error('Builds need a clean checkout. You can still ask questions and review changes.')
-    say('\n  '+accent('Proposed build')+'\n'+clean(task)+'\n\n  '+clean(settings()))
-    if(!await approve('Start an isolated build?')){say('  Build skipped.');return}
+    say('\n  '+accent(access==='full'?'Starting build':'Proposed build')+'\n'+prose(task)+'\n\n  '+clean(settings()))
+    if(access!=='full'&&!await approve('Start an isolated build?')){say('  Build skipped.');return}
     const args=[process.execPath,self,'run',task,'--trust','--workers',String(workers),'--',...tests]
     const raw=await busy('Preparing build',(signal,update)=>childProcess(args,repo,update,signal))
     const state=JSON.parse(raw)
     lastBuild={goal:state.goal,review:state.review,files:state.files,worktree:state.cwd}
     say('\n  '+color('1;32','Checks passed  ·  ready for your review'))
-    say(clean(state.review))
+    say(prose(state.review))
     say('  '+clean(state.files.join(', '))+'\n  '+clean(state.cwd))
     say('  '+muted('Use /diff to inspect. Your checkout is unchanged.'))
   }
@@ -256,6 +263,10 @@ export async function interactive({self,git,adapter}) {
     }else if(cmd==='/clear'){
       if(tty)console.clear()
       banner()
+    }else if(cmd==='/permissions'){
+      access=permissions(arg)
+      trusted=false
+      showAccess()
     }else if(cmd==='/workers'){
       if(arg){
         if(!Number.isSafeInteger(Number(arg))||Number(arg)<1)throw Error('Use /workers with a positive integer.')
@@ -266,6 +277,7 @@ export async function interactive({self,git,adapter}) {
       if(arg)tests=testArgs(arg)
       say('  '+clean(settings()))
     }else if(cmd==='/status'){
+      showAccess()
       say('  '+clean(project)+'  ·  '+clean(branch())+'\n  '+clean(settings()))
       if(repo)say(clean(git(repo,'status','--short').trim()||'  Clean checkout'))
       say('  '+clean(current()?.stage||'No previous builds'))
@@ -278,7 +290,7 @@ export async function interactive({self,git,adapter}) {
       say(s?clean(read(join(dirname(s.cwd),'changes.patch'))):'  No approved patch in this project.')
     }else if(cmd==='/memory'){
       const notes=repo?memory(repo,arg):[]
-      say(notes.length?notes.map(m=>'  '+clean(m.note)).join('\n'):'  No matching decisions.')
+      say(notes.length?notes.map(m=>'  '+prose(m.note)).join('\n'):'  No matching decisions.')
     }else if(['/ask','/plan','/review','/build'].includes(cmd)){
       if(!arg&&cmd!=='/review')throw Error('Add your request after '+cmd)
       if(await trust()){
