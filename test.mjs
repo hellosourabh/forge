@@ -204,3 +204,22 @@ test('automatic modes keep read-only constraints and resolve follow-ups',async()
   assert.equal(routedTask('The word FORGE_BUILD\nis mentioned in docs'),null)
   assert.equal(routedTask('FORGE_PLAN\n'),null)
 })
+
+test('starting outside Git can open a project and route a GitHub push without a build',t=>{
+  const temp=mkdtempSync(join(tmpdir(),'forge open '))
+  t.after(()=>rmSync(temp,{recursive:true,force:true,maxRetries:3}))
+  const cwd=join(temp,'sample project')
+  mkdirSync(cwd)
+  const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8'})
+  git('init','-q')
+  git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','--allow-empty','-qm','initial')
+  git('remote','add','origin','https://github.com/example/fixture.git')
+  const output=execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs')],{
+    cwd:temp,input:'/push\n/open "sample project"\n/status\npush to github\n/open missing\n/status\n/exit\n',
+    env:{...process.env,FORGE_HOME:join(temp,'state'),FORGE_CURSOR:join(temp,'missing.mjs')},encoding:'utf8'
+  })
+  assert.match(output,/Use \/open <project path>/)
+  assert.match(output,/Clean checkout[\s\S]*example\/fixture.git[\s\S]*Push skipped/)
+  assert.match(output,/Cannot open[\s\S]*Clean checkout/)
+  assert(!existsSync(runsRoot(cwd)))
+})

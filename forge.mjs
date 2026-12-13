@@ -14,7 +14,7 @@ import {serve,uncovered} from './mcp.mjs'
 const self=fileURLToPath(import.meta.url)
 // A copied checkout may belong to a different Windows account. Scope trust to
 // this installed CLI's own repository, never to arbitrary user projects.
-if(process.platform==='win32'&&process.cwd()===dirname(self)){
+if(process.platform==='win32'){
   const i=Number(process.env.GIT_CONFIG_COUNT||0)
   process.env['GIT_CONFIG_KEY_'+i]='safe.directory'
   process.env['GIT_CONFIG_VALUE_'+i]=dirname(self).replaceAll('\\','/')

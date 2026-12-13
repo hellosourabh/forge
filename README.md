@@ -6,6 +6,8 @@ Local CLI with parallel Cursor workers for trusted Git repositories. Node 22+, G
 
 Run `npm link --offline --ignore-scripts` once in the Forge source directory to install the local command. Open a terminal in the project you want to work on and type `forge`. You can also run `node path/to/forge.mjs` directly. No arguments opens the prompt.
 
+If Forge starts outside a checkout, enter `/open <path>` or `/open forge` to select the installed Forge source checkout. Opening a project resets the active chat and detects tests again.
+
 Forge selects a mode for each message. Questions use Cursor Ask, planning requests use Cursor Plan and code reviews in Git projects go to Codex. Implementation requests enter the build pipeline, which handles planning, editing, checks, repairs and review. A request to plan and implement can run the whole pipeline in one turn.
 
 Say “go ahead” immediately after a plan to implement it. Say “fix those” after a review to address the findings. Follow-up builds start from committed HEAD in a new worktree. When the checkout is clean, a review immediately after a build checks that build's worktree. Slash commands override routing for one message. The access setting controls permission prompts separately.
@@ -24,6 +26,8 @@ In ask mode, the first request asks whether you trust this project and its workt
 
 | Command | Action |
 | --- | --- |
+| `/open <path>` | Switch projects inside the terminal |
+| `/push` | Publish the current committed branch to its HTTPS GitHub origin using Git Credential Manager |
 | `/help` | List shortcuts and commands |
 | `/ask`, `/plan`, `/review` | Ask, plan or inspect changes in read-only mode |
 | `/build <goal>` | Propose an explicit build |
@@ -33,7 +37,7 @@ In ask mode, the first request asks whether you trust this project and its workt
 | `/new`, `/resume`, `/clear` | Reset context, select the last project chat or clear the screen |
 | `/doctor`, `/exit` | Inspect installed tools or leave Forge |
 
-Use Tab to complete commands, Up for history and Ctrl+C to cancel. Use Ctrl+Left and Ctrl+Right to move by word, Ctrl+W to delete the previous word and Backspace or Delete to edit one character. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor once trusted. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
+Use Tab to complete commands, Up for history and Ctrl+C to cancel. Use Ctrl+Left and Ctrl+Right to move by word, Ctrl+W to delete the previous word and Backspace or Delete to edit one character. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor once trusted. The build and review pipeline signs off only on changes in a worktree. Builds never publish automatically. Type `/push` or `push to github` in an interactive terminal to push the current committed branch. This uses browser authentication with Git Credential Manager credential storage disabled for this operation. In full access mode the explicit command proceeds immediately. Separate worktree edits are excluded. Git rejects non-fast-forward updates.
 
 Checks are inferred for Laravel, Node projects with a test script, Rust, Go and projects with pytest.ini. For paths with spaces use JSON, for example `/test ["node","tests/my test.mjs"]`. An approved test command can execute project code. In ask mode only Forge's local evidence tool is explicitly preapproved in review and diagnosis sessions.
 
