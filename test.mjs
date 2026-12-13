@@ -1,0 +1,95 @@
+import {dashboard} from './dashboard.mjs'
+import {runsRoot} from './project.mjs'
+import {PassThrough} from 'node:stream'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {execFileSync,spawnSync} from 'node:child_process'
+const fixture=join(import.meta.dirname,'fixture.mjs')
+for(const [mode,expected] of Object.entries({parallel:'approved-pending-human',workerfail:'Cursor failed',overlap:'Worker overlap',cycle:'approved-pending-human',escalate:'approved-pending-human',skip:'Incomplete diff',fail:'Checks still failing',tamper:'Changes during review',dirty:'clean committed'})){
+  test(mode,t=>{
+    const temp=mkdtempSync(join(tmpdir(),'forge smoke '))
+    t.after(()=>rmSync(temp,{recursive:true,force:true,maxRetries:3}))
+    const cwd=join(temp,'repo')
+    mkdirSync(cwd)
+    const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8'})
+    git('init','-q')
+    writeFileSync(join(cwd,'original'),'unchanged')
+    git('add','.')
+    git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','-qm','initial')
+    if(mode==='dirty')writeFileSync(join(cwd,'original'),'pending')
+    const multi=['parallel','overlap','workerfail'].includes(mode)
+    const r=spawnSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),'run','implement "feature" & keep paths',...(multi?['--workers','2']:[]),'--',process.execPath,fixture],{cwd,encoding:'utf8',env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:mode}})
+    assert(r.stderr.includes(expected),r.stderr)
+    assert.equal(r.status,expected==='approved-pending-human'?0:1)
+    assert(!existsSync(join(cwd,'new file.txt')))
+    const cli=(...args)=>execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs'),...args],{cwd,encoding:'utf8',env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,SCENARIO:'recall'},stdio:'pipe'})
+    if(multi){
+      const dir=r.stderr.split(/\r?\n/)[0].slice('Run directory: '.length)
+      const state=JSON.parse(readFileSync(join(dir,'state.json'),'utf8'))
+      assert.equal(state.workers.length,2)
+      assert(cli('dashboard','--once').includes('second file'))
+      assert.deepEqual(JSON.parse(cli('memory')),[])
+      if(mode!=='parallel'){
+        assert(!existsSync(join(state.cwd,'new file.txt')))
+        assert(!existsSync(join(dir,'changes.patch')))
+      }else{
+        assert(state.workers.every(w=>w.status==='integrated'))
+        git('apply',join(dir,'changes.patch'))
+        assert.equal(readFileSync(join(cwd,'second.txt'),'utf8'),'second')
+        const commit=()=>{git('add','.');git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','-qm','change')}
+        commit()
+        assert.equal(JSON.parse(cli('memory','feature')).length,1)
+        assert.equal(JSON.parse(cli('memory','unrelated')).length,0)
+        const next=JSON.parse(cli('run','extend feature','--',process.execPath,fixture))
+        assert.equal(next.recalled.length,1)
+        writeFileSync(join(cwd,'second.txt'),'changed')
+        commit()
+        assert.deepEqual(JSON.parse(cli('memory')),[])
+      }
+    }
+    if(mode==='escalate')assert(JSON.parse(r.stdout).history.includes('diagnose-0'))
+    if(mode==='cycle'){
+      const state=JSON.parse(r.stdout)
+      assert.equal(state.usage.length,3)
+      assert(state.history.includes('repair-0-0'))
+      assert(state.history.includes('review-1'))
+      git('apply','--check',join(state.cwd,'..','changes.patch'))
+      assert.equal(git('status','--porcelain'),'')
+    }
+  })
+}
+
+test('dashboard responds to navigation and restores terminal mode',t=>{
+  const temp=mkdtempSync(join(tmpdir(),'forge display '))
+  t.after(()=>rmSync(temp,{recursive:true,force:true,maxRetries:3}))
+  const repo=join(temp,'demo')
+  for(let i=1;i<=2;i++){
+    const dir=join(runsRoot(repo),String(i).repeat(36))
+    mkdirSync(dir,{recursive:true})
+    writeFileSync(join(dir,'state.json'),JSON.stringify({repo,started:i,goal:'task '+i,stage:'build',history:['setup','build'],usage:[],workers:[],recalled:[{note:'project decision'}]}))
+  }
+  const stdin=new PassThrough()
+  const modes=[]
+  stdin.setRawMode=b=>modes.push(b)
+  stdin.isTTY=true
+  let frame=''
+  const stdout={isTTY:true,columns:80,rows:24,write:v=>{frame=v}}
+  dashboard(repo,false,{stdin,stdout})
+  try{
+    assert.match(frame,/task 2/)
+    stdin.write('\x1b[C')
+    assert.match(frame,/task 1/)
+    stdin.write('\t')
+    assert.match(frame,/WORKERS/)
+    stdin.write('\t')
+    assert.match(frame,/HISTORY/)
+    stdin.write('\t')
+    assert.match(frame,/project decision/)
+    stdin.write('\x1b[D')
+    assert.match(frame,/task 2/)
+  }finally{stdin.write('q')}
+  assert.deepEqual(modes,[true,false])
+})

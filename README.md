@@ -1,0 +1,66 @@
+# Forge 0.2
+
+Local CLI with parallel Cursor workers for trusted Git repositories. Node 22+, Git, Codex CLI and Cursor Agent are required. No npm install is needed. This version uses Node's built-in modules and a small stdio MCP server.
+
+## Quick start on Windows
+
+From a PowerShell session where you normally run both agents, check their logins and run the offline suite.
+
+```powershell
+$forge = "$HOME\Documents\forge\forge.mjs"
+node $forge doctor
+codex login status
+agent status
+node --test "$HOME\Documents\forge\test.mjs"
+```
+
+If required, use the normal interactive sign-in flows with `agent login` and `codex login`. Doctor checks versions only. A successful login check does not guarantee permission to start a model session.
+
+From the root of a clean committed checkout with a test suite, run one of these examples using the appropriate test command.
+
+```powershell
+node $forge run "Add regression coverage for empty search queries" -- node --test
+node $forge run "Handle an empty customer list" -- php artisan test
+```
+
+Use an executable and separate arguments after --. No shell expansion, pipes or batch wrappers. Tests run at the worktree root. The checkout starts from HEAD without ignored dependencies, local environment files or build outputs. Use a trusted test entry point that prepares any necessary dependencies. Do not use production credentials or databases.
+
+Override the agent executables with FORGE_CURSOR or FORGE_CODEX using absolute native executable paths or .mjs adapters. On Windows the default Cursor adapter starts the versioned Node bundle under LOCALAPPDATA. Forge defaults CODEX_HOME to the existing user .codex folder on Windows when unset.
+
+## Parallel builds
+
+```powershell
+node $forge run "Add order export, its tests and documentation" --workers 3 -- php artisan test
+```
+
+The default is one worker. With --workers N, Codex can assign up to N independent tasks in one planning call. If the work is tightly coupled, Codex can return a single assignment. Each parallel worker starts from the same commit in a separate detached worktree. Workers cannot depend on unmerged edits from another worker.
+
+Forge waits for the whole group and checks paths and patches before applying them to the integration worktree. A failed worker, empty patch, or overlapping path stops integration. Inspect worker-N.patch and worker-N directories in the run folder. Tests, repairs and review use the combined result. Corrections run sequentially so one worker can address issues across files. Extra workers use more local disk space and may increase Cursor consumption. The worktrees remain available for inspection.
+
+## Live dashboard
+
+In a second terminal in the same project, run `node $forge dashboard`. The display refreshes every second from local state. It opens on the newest run. Right goes to older runs and Left goes to newer ones. Tab cycles through Overview, Workers, History and Memory. Up and Down scroll. Press Q to leave the dashboard while the build continues. Use `node $forge dashboard --once` for a plain summary. Redirected output also selects this mode. An interrupted process can leave a stale stage in the last saved snapshot.
+
+## Project memory
+
+Codex records a reusable decision during review when applicable. Forge keeps it in the run's state.json. A note becomes available to later plans after the base is an ancestor of HEAD and all touched paths match the reviewed Git tree in HEAD. Applying a patch without committing does not activate its note. If any touched path changes, Forge skips the whole note. This is a conservative file check and cannot detect every change to project assumptions.
+
+Use `node $forge memory` to list currently eligible notes or `node $forge memory "orders"` to search. Planning uses the three best distinct notes with matching words in the goal, prior task, note or paths. It sends only note text. No token budgets or model calls are used for retrieval. Notes stay local to the checkout path. Removing run data, moving the repository or pruning unreachable Git trees may make notes unavailable.
+
+## Workflow
+
+1. Forge creates a detached Git worktree in a unique sibling directory under .forge-runs/<repository>/<run-id>/work. Cursor explores in ask mode. A fresh read-only Codex run writes acceptance criteria and a plan.
+2. Cursor edits the worktree. Forge executes your tests and gives failures to Cursor for two repairs. Another failure triggers a Codex diagnosis with on-demand access to logs and one guided repair.
+3. Forge snapshots all non-ignored edits through the worktree Git index. Codex receives the goal, plan, changed paths, test status and evidence manifest. A run-specific MCP server provides original diffs and logs. No global MCP registration is needed. To attach an MCP client manually, use node with arguments forge.mjs, mcp and the absolute evidence directory.
+4. Codex can request two revision rounds. Reviews after complete retrieval focus on changes since the previous review. The cumulative diff remains available. Failed checks, missing evidence retrieval, binary changes, unexpected HEAD changes and detected snapshot drift stop approval.
+5. An accepted run prints approved-pending-human. Inspect state.json, changes.patch and the worktree. Nothing is automatically committed, merged, pushed or removed. From the original checkout, use git apply --check with the patch path before deciding whether to apply it. Keep the worktree until you have saved your changes.
+
+## Context and limits
+
+No application token cap or routine Codex polling. Each decision starts a new session. The evidence tool accepts an integer id and optional inclusive start and end lines. Omit id for the manifest. Forge records requested ranges, which verifies retrieval only. It cannot guarantee model comprehension, client-side delivery without truncation, or test adequacy. Provider context limits and usage policies still apply. Reported Codex turn usage is saved in state.json. No savings estimate is assumed.
+
+Run data includes raw agent output, diffs and test logs. Protect it as source code. A worktree shares Git metadata and is not a security sandbox. Use trusted projects, agents and tests only. Review changes to tests themselves. The runner does not bypass CLI permission prompts. On failure inspect state.json and the corresponding .err files before starting a new run. There is no automatic resume or cross-project recall.
+
+## Verification
+
+The local suite uses disposable Git repositories and simulated CLI processes with the real Forge runner and MCP subprocess. It covers failed tests and repair, revisions, escalation, incomplete evidence, changing files during review, persistent failures, a dirty checkout and patch applicability. It also checks concurrent execution, file collisions, worker failure, memory recall and invalidation, and simulated terminal keys. A live run requires working authentication and permissions for both providers.
