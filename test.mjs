@@ -132,6 +132,11 @@ test('bare forge handles chat, resume, refusal, consent and build review',t=>{
   const automatic=chat(setChecks,'Add a new file','/status')
   assert.match(automatic,/Starting build[\s\S]*ready for your review/)
   assert.doesNotMatch(automatic,/Build skipped|Confirmed builds/)
+  const planned=chat(setChecks,'Plan how to add a new file','Go ahead','Review the changes','Fix them','/status')
+  assert.match(planned,/Cursor  ·  Plan[\s\S]*Implement the preceding plan[\s\S]*Codex  ·  Review[\s\S]*Fix the findings/)
+  assert.equal((planned.match(/ready for your review/g)||[]).length,2)
+  const protectedTurn=chat(setChecks,'/ask Add a new file','/plan Add a new file','/new','go ahead')
+  assert.doesNotMatch(protectedTurn,/Starting build/)
   assert.match(chat('/permissions ask'),/Ask before building/)
   scenario='chat'
   assert.doesNotMatch(chat('Hello','n'),/first reply/)
@@ -178,4 +183,24 @@ test('terminal Markdown formats prose, strips injected escapes and preserves cod
   assert.equal(markdown('**Important**',true),'\x1b[1mImportant\x1b[0m')
   assert.equal(markdown('\x1b[2J**Safe**'),'Safe')
   assert.equal(markdown('**Run `a ** b` now**'),'Run a ** b now')
+})
+
+test('automatic modes keep read-only constraints and resolve follow-ups',async()=>{
+  const {selectMode,routedTask}=await import('./modes.mjs')
+  for(const [text,prior,expected] of [
+    ['What does this do?',null,'ask'],
+    ['Please plan a cleaner navigation bar',null,'plan'],
+    ['Review the latest patch',null,'review'],
+    ['Go ahead.','plan','implement'],
+    ['Fix those','review','repair'],
+    ['Explain how to fix this without editing files','plan','ask'],
+    ['Plan and implement a search page',null,'auto'],
+    ['Review and fix everything',null,'auto'],
+    ['Go ahead','ask','auto'],
+    ['Please do not edit, just explain',null,'ask']
+  ])assert.equal(selectMode(text,prior),expected,text)
+  assert.deepEqual(routedTask('Checked the files.FORGE_BUILD\nAdd tests.'),{mode:'build',text:'Add tests.'})
+  assert.deepEqual(routedTask('FORGE_REVIEW\nReview the parser.'),{mode:'review',text:'Review the parser.'})
+  assert.equal(routedTask('The word FORGE_BUILD\nis mentioned in docs'),null)
+  assert.equal(routedTask('FORGE_PLAN\n'),null)
 })

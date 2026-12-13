@@ -6,12 +6,18 @@ Local CLI with parallel Cursor workers for trusted Git repositories. Node 22+, G
 
 Run `npm link --offline --ignore-scripts` once in the Forge source directory to install the local command. Open a terminal in the project you want to work on and type `forge`. You can also run `node path/to/forge.mjs` directly. No arguments opens the prompt.
 
+Forge selects a mode for each message. Questions use Cursor Ask, planning requests use Cursor Plan and code reviews in Git projects go to Codex. Implementation requests enter the build pipeline, which handles planning, editing, checks, repairs and review. A request to plan and implement can run the whole pipeline in one turn.
+
+Say “go ahead” immediately after a plan to implement it. Say “fix those” after a review to address the findings. Follow-up builds start from committed HEAD in a new worktree. When the checkout is clean, a review immediately after a build checks that build's worktree. Slash commands override routing for one message. The access setting controls permission prompts separately.
+
 Try a conversation like this.
 
 ```text
 › Where does this project validate email addresses?
 › What edge cases does it miss?
-› Add a regression test for the second one.
+› Plan a regression test for the second one.
+› Go ahead.
+› Review the changes.
 ```
 
 In ask mode, the first request asks whether you trust this project and its worktrees. Confirm only for projects you trust. Cursor uses read-only ask mode to answer and resolve follow-ups. For edits, Forge displays the task and test command and requests confirmation in ask mode. If Cursor answers instead of proposing an edit, use `/build` followed by your goal. A build starts from clean committed HEAD in a fresh worktree. The original checkout stays unchanged even after tests pass. Use `/diff` to inspect the latest approved patch.

@@ -4,6 +4,11 @@ import assert from 'node:assert/strict'
 const args=process.argv.slice(2),mode=process.env.SCENARIO
 if(args[0]==='exec'){
   const prompt=readFileSync(0,'utf8')
+  if(!args.includes('-o')){
+    assert(prompt.includes('Review only.'))
+    console.log('Missing an assertion for the new file.')
+    process.exit(0)
+  }
   const out=args[args.indexOf('-o')+1]
   let decision='build'
   const tasks=prompt.includes('independent tasks')?['first file','second file']:undefined
@@ -40,6 +45,11 @@ if(args[0]==='exec'){
     assert.equal(args[args.indexOf('--sandbox')+1],'disabled')
   }else assert(!args.includes('--force'))
   if(p.includes('You are the conversational part of Forge')){
+    if(args.includes('plan')){
+      assert(p.includes('implementation plan'))
+      console.log(JSON.stringify({result:'Create new file.txt with tests.',session_id:'local-chat'}))
+      process.exit(0)
+    }
     assert(args.includes('ask'))
     assert(args.includes('--trust'))
     const result=p.includes('Add a new file')?'Checking the repo.FORGE_BUILD\nCreate new file.txt':args.includes('--resume')?'resumed reply':'**first reply**'
