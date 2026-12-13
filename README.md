@@ -1,8 +1,36 @@
-# Forge 0.2
+# Forge 0.3
 
 Local CLI with parallel Cursor workers for trusted Git repositories. Node 22+, Git, Codex CLI and Cursor Agent are required. No npm install is needed. This version uses Node's built-in modules and a small stdio MCP server.
 
-## Quick start on Windows
+## Interactive mode
+
+Run `npm link --offline --ignore-scripts` once in the Forge source directory to install the local command. Open a terminal in the project you want to work on and type `forge`. You can also run `node path/to/forge.mjs` directly. No arguments opens the prompt.
+
+Try a conversation like this.
+
+```text
+› Where does this project validate email addresses?
+› What edge cases does it miss?
+› Add a regression test for the second one.
+```
+
+The first request asks whether you trust this project and its worktrees. Confirm only for projects you trust. Cursor uses read-only ask mode to answer and resolve follow-ups. For edits, Forge displays a task and test command before you approve a build. If Cursor answers instead of proposing an edit, use `/build` followed by your goal. A build starts from clean committed HEAD in a fresh worktree. The original checkout stays unchanged even after tests pass. Use `/diff` to inspect the latest approved patch.
+
+| Command | Action |
+| --- | --- |
+| `/help` | List shortcuts and commands |
+| `/ask`, `/plan`, `/review` | Ask, plan or inspect changes in read-only mode |
+| `/build <goal>` | Propose an explicit build |
+| `/test node --test`, `/workers 3` | Set checks and concurrency for this session |
+| `/status`, `/dashboard`, `/diff`, `/memory` | Inspect local status, results and project memory |
+| `/new`, `/resume`, `/clear` | Reset context, select the last project chat or clear the screen |
+| `/doctor`, `/exit` | Inspect installed tools or leave Forge |
+
+Use Tab to complete commands, Up for history and Ctrl+C to cancel. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor after your confirmation. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
+
+Checks are inferred for Laravel, Node projects with a test script, Rust, Go and projects with pytest.ini. For paths with spaces use JSON, for example `/test ["node","tests/my test.mjs"]`. An approved test command can execute project code. Only Forge's local evidence tool is explicitly preapproved in the review and diagnosis sessions. Other tools keep their configured permissions.
+
+## Scripted use on Windows
 
 From a PowerShell session where you normally run both agents, check their logins and run the offline suite.
 

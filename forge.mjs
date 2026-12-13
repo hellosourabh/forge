@@ -11,6 +11,14 @@ import {fileURLToPath} from 'node:url'
 import {serve,uncovered} from './mcp.mjs'
 
 const self=fileURLToPath(import.meta.url)
+// A copied checkout may belong to a different Windows account. Scope trust to
+// this installed CLI's own repository, never to arbitrary user projects.
+if(process.platform==='win32'&&process.cwd()===dirname(self)){
+  const i=Number(process.env.GIT_CONFIG_COUNT||0)
+  process.env['GIT_CONFIG_KEY_'+i]='safe.directory'
+  process.env['GIT_CONFIG_VALUE_'+i]=dirname(self).replaceAll('\\','/')
+  process.env.GIT_CONFIG_COUNT=String(i+1)
+}
 const json=JSON.stringify
 const read=file=>readFileSync(file,'utf8')
 const win=process.platform==='win32'
@@ -45,7 +53,7 @@ function execute(argv,cwd,file,input=''){
 const schema={type:'object',additionalProperties:false,required:['decision','details'],
   properties:{decision:{type:'string',enum:['build','approve','revise','blocked']},details:{type:'string'}}}
 
-async function run(goal,tests,count){
+async function run(goal,tests,count,trust){
   if(!goal?.trim()||!tests.length)throw Error('Usage: forge run "goal" -- executable [test arguments...]')
   const repo=git(process.cwd(),'rev-parse','--show-toplevel').trim()
   if(git(repo,'status','--porcelain').trim())throw Error('Start from a clean committed Git checkout.')
@@ -83,7 +91,7 @@ async function run(goal,tests,count){
       prompt='Follow the task in '+handoff+'. Leave that file unchanged.'
     }
     try {
-      const code=await execute([...adapter('cursor'),'-p','--output-format','json','--workspace',workspace,...(ask?['--mode','ask']:[]),prompt],workspace,file)
+      const code=await execute([...adapter('cursor'),'-p','--output-format','json','--workspace',workspace,...(trust?['--trust']:[]),...(ask?['--mode','ask']:[]),prompt],workspace,file)
       if(code!==0)throw Error('Cursor failed. Check '+file+' and .err')
       const out=JSON.parse(read(file))
       if(out.is_error||typeof out.result!=='string'||!out.result.trim())throw Error('Cursor returned no usable result: '+file)
@@ -105,7 +113,7 @@ async function run(goal,tests,count){
     writeFileSync(join(dir,'schema.json'),json(output))
     const args=[...adapter('codex'),'exec','--ephemeral','--sandbox','read-only','--json','--output-schema',join(dir,'schema.json'),'-o',file+'.json']
     if(evidence){
-      const config={command:process.execPath,args:[self,'mcp',evidence],required:true}
+      const config={command:process.execPath,args:[self,'mcp',evidence],required:true,enabled_tools:['evidence'],'tools.evidence.approval_mode':'approve'}
       for(const [key,val] of Object.entries(config))args.push('-c','mcp_servers.forge.'+key+'='+json(val))
     }
     const code=await execute([...args,'-'],cwd,file+'.jsonl',
@@ -224,15 +232,21 @@ async function run(goal,tests,count){
 
 const [cmd,...args]=process.argv.slice(2)
 try{
-  if(cmd==='mcp')serve(resolve(args[0]))
+  if(!cmd||cmd==='chat'){
+    const {interactive}=await import('./interactive.mjs')
+    await interactive({self,git,adapter})
+  }
+  else if(cmd==='mcp')serve(resolve(args[0]))
   else if(cmd==='run'){
     const sep=args.indexOf('--')
     const options=args.slice(0,sep)
+    const trust=options.indexOf('--trust',1)
+    if(trust>0)options.splice(trust,1)
     const flag=options.indexOf('--workers')
     let count=1
     if(flag!==-1)count=Number(options.splice(flag,2)[1])
     if(sep<1||options.length!==1||!Number.isSafeInteger(count)||count<1)throw Error('Usage: forge run "goal" [--workers N] -- executable [args...]')
-    await run(options[0],args.slice(sep+1),count)
+    await run(options[0],args.slice(sep+1),count,trust>0)
   }else if(cmd==='dashboard'||cmd==='memory'){
     const repo=git(process.cwd(),'rev-parse','--show-toplevel').trim()
     if(cmd==='dashboard')dashboard(repo,args.includes('--once'))
@@ -244,7 +258,7 @@ try{
       console.log(name,execFileSync(exe,[...prefix,'--version'],{encoding:'utf8'}).trim())
     }
   }else{
-    console.log('forge doctor | forge run "goal" [--workers N] -- executable [args...] | forge dashboard [--once] | forge memory [query] | forge mcp <evidence-directory>')
-    if(cmd)process.exitCode=1
+    console.log('forge [chat] | forge doctor | forge run "goal" [--workers N] -- executable [args...] | forge dashboard [--once] | forge memory [query] | forge mcp <evidence-directory>')
+    if(!['--help','-h'].includes(cmd))process.exitCode=1
   }
 }catch(e){console.error(e.message);process.exitCode=1}

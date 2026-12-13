@@ -93,3 +93,48 @@ test('dashboard responds to navigation and restores terminal mode',t=>{
   }finally{stdin.write('q')}
   assert.deepEqual(modes,[true,false])
 })
+
+test('bare forge handles chat, resume, refusal, consent and build review',t=>{
+  const temp=mkdtempSync(join(tmpdir(),'forge chat '))
+  t.after(()=>rmSync(temp,{recursive:true,force:true,maxRetries:3}))
+  const cwd=join(temp,'chat')
+  mkdirSync(cwd)
+  const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8'})
+  git('init','-q')
+  writeFileSync(join(cwd,'original'),'unchanged')
+  git('add','.')
+  git('-c','user.name=Fixture','-c','user.email=test@example.test','commit','-qm','initial')
+  const home=join(temp,'state')
+  const chat=(...lines)=>execFileSync(process.execPath,[join(import.meta.dirname,'forge.mjs')],{
+    cwd,input:lines.concat('/exit','').join('\n'),encoding:'utf8',
+    env:{...process.env,FORGE_CODEX:fixture,FORGE_CURSOR:fixture,FORGE_HOME:home,SCENARIO:'chat'}
+  })
+  const refused=chat('Explain this project','n')
+  assert(!existsSync(home))
+  assert.doesNotMatch(refused,/first reply/)
+  const first=chat('/help','/workers 0','/status','Hello','y','And then?','/new','Hello')
+  assert.match(first,/positive integer/)
+  assert.match(first,/first reply[\s\S]*resumed reply[\s\S]*first reply/)
+  const resume=chat('/resume','/ask Remember?','y')
+  assert.match(resume,/resumed reply/)
+  const setChecks='/test '+JSON.stringify([process.execPath,fixture])
+  const declined=chat(setChecks,'Add a new file','y','n')
+  assert.match(declined,/Proposed build[\s\S]*Build skipped/)
+  assert(!existsSync(runsRoot(cwd)))
+  const built=chat(setChecks,'Add a new file','y','y','/diff','/dashboard')
+  assert.match(built,/ready for your review/)
+  assert.match(built,/diff --git/)
+  assert.match(built,/approved-pending-human/)
+  assert.equal(git('status','--porcelain'),'')
+})
+
+test('interactive checks are inferred from a supported project',async t=>{
+  const {detectTests}=await import('./interactive.mjs')
+  const dir=mkdtempSync(join(tmpdir(),'forge checks '))
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}))
+  assert.deepEqual(detectTests(dir),[])
+  writeFileSync(join(dir,'package.json'),JSON.stringify({scripts:{test:'node --test test.mjs'}}))
+  assert.deepEqual(detectTests(dir),['node','--test','test.mjs'])
+  writeFileSync(join(dir,'artisan'),'')
+  assert.deepEqual(detectTests(dir),['php','artisan','test'])
+})

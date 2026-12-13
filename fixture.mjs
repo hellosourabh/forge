@@ -32,6 +32,13 @@ if(args[0]==='exec'){
   console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:120,cached_input_tokens:20,output_tokens:5}}))
 }else if(args[0]==='-p'){
   const p=args.at(-1)
+  if(p.includes('You are the conversational part of Forge')){
+    assert(args.includes('ask'))
+    assert(args.includes('--trust'))
+    const result=p.includes('Add a new file')?'Checking the repo.FORGE_BUILD\nCreate new file.txt':args.includes('--resume')?'resumed reply':'first reply'
+    console.log(JSON.stringify({result,session_id:'local-chat'}))
+    process.exit(0)
+  }
   if(p.includes('Implement only your assignment')){
     const first=p.includes('"assignment":"first file"')
     writeFileSync(first?'../one.started':'../two.started','ok')

@@ -4,6 +4,7 @@ import {join} from 'node:path'
 
 const tool = {
   name:'evidence',
+  annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false},
   description:'Read original evidence by ID from the manifest. Omit ID to list. Optional inclusive line range. Read all parts of each diff before approval.',
   inputSchema:{type:'object',properties:{id:{type:'integer',minimum:0},start:{type:'integer',minimum:1},end:{type:'integer',minimum:1}},additionalProperties:false}
 }
@@ -31,7 +32,7 @@ export function serve(dir) {
     if(method==='initialize'){
       const versions=['2025-11-25','2025-06-18','2025-03-26','2024-11-05']
       result={protocolVersion:versions.includes(params?.protocolVersion)?params.protocolVersion:versions[0],
-        capabilities:{tools:{}},serverInfo:{name:'forge-evidence',version:'0.2.0'}}
+        capabilities:{tools:{}},serverInfo:{name:'forge-evidence',version:'0.3.0'}}
     } else if(method==='ping') result={}
     else if(method==='tools/list') result={tools:[tool]}
     else if(method==='tools/call'&&params?.name==='evidence'){
