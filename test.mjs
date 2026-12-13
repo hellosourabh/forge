@@ -138,3 +138,26 @@ test('interactive checks are inferred from a supported project',async t=>{
   writeFileSync(join(dir,'artisan'),'')
   assert.deepEqual(detectTests(dir),['php','artisan','test'])
 })
+
+test('Windows prompt edits characters and words with inherited TERM=dumb',async t=>{
+  const {createPrompt}=await import('./interactive.mjs')
+  const term=process.env.TERM
+  t.after(()=>{if(term===undefined)delete process.env.TERM;else process.env.TERM=term})
+  process.env.TERM='dumb'
+  const input=new PassThrough(),output=new PassThrough()
+  input.isTTY=output.isTTY=true
+  input.setRawMode=()=>{}
+  output.columns=80
+  const rl=createPrompt(input,output,'win32')
+  t.after(()=>rl.close())
+  assert.equal(process.env.TERM,'dumb')
+  const submitted=[]
+  rl.on('line',line=>submitted.push(line))
+  const type=(...keys)=>keys.forEach(key=>input.write(key))
+  type('editxx','\b','\x7f',' this','\x1b[1;5D')
+  assert.equal(rl.cursor,5)
+  type('only ','\x1b[D','\x1b[3~',' ','\x05','\x17','that','\r')
+  assert.deepEqual(submitted,['edit only that'])
+  type('\x1b[A','\x01','please ','\x05','!','\r')
+  assert.equal(submitted[1],'please edit only that!')
+})

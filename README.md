@@ -26,7 +26,7 @@ The first request asks whether you trust this project and its worktrees. Confirm
 | `/new`, `/resume`, `/clear` | Reset context, select the last project chat or clear the screen |
 | `/doctor`, `/exit` | Inspect installed tools or leave Forge |
 
-Use Tab to complete commands, Up for history and Ctrl+C to cancel. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor after your confirmation. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
+Use Tab to complete commands, Up for history and Ctrl+C to cancel. Use Ctrl+Left and Ctrl+Right to move by word, Ctrl+W to delete the previous word and Backspace or Delete to edit one character. A trailing backslash continues input on another line. The last Cursor session ID per project is stored under `~/.forge` or `FORGE_HOME`. Cursor manages conversation history. Interactive builds pass `--trust` to Cursor after your confirmation. The build and review pipeline signs off only on changes in a worktree. It does not publish repositories.
 
 Checks are inferred for Laravel, Node projects with a test script, Rust, Go and projects with pytest.ini. For paths with spaces use JSON, for example `/test ["node","tests/my test.mjs"]`. An approved test command can execute project code. Only Forge's local evidence tool is explicitly preapproved in the review and diagnosis sessions. Other tools keep their configured permissions.
 

@@ -89,6 +89,20 @@ function childProcess(args, cwd, onLine, signal) {
   })
 }
 
+export function createPrompt(input,output,platform=process.platform) {
+  const terminal=Boolean(input.isTTY && output.isTTY)
+  // A Windows console can inherit TERM=dumb from a noninteractive launcher.
+  // Node chooses its key handler when constructing the readline interface.
+  const restoreTerm=terminal && platform==='win32' && process.env.TERM==='dumb'
+  if(restoreTerm)delete process.env.TERM
+  try{
+    return createInterface({input,output,terminal,historySize:100,
+      removeHistoryDuplicates:true,completer:line=>[Object.keys(commands).filter(c=>c.startsWith(line)),line]})
+  }finally{
+    if(restoreTerm)process.env.TERM='dumb'
+  }
+}
+
 export async function interactive({self,git,adapter}) {
   const {stdin,stdout}=process
   const tty=Boolean(stdin.isTTY && stdout.isTTY)
@@ -113,8 +127,7 @@ export async function interactive({self,git,adapter}) {
     say('\n  Ask about the code or describe a change.')
     say('  '+muted('/help  commands    Tab  complete    ↑  history    Ctrl+C  cancel')+'\n')
   }
-  const rl=createInterface({input:stdin,output:stdout,terminal:tty,historySize:100,
-    removeHistoryDuplicates:true,completer:line=>[Object.keys(commands).filter(c=>c.startsWith(line)),line]})
+  const rl=createPrompt(stdin,stdout)
   // Interactive confirmations accept only input typed after the question appears.
   // Redirected transcripts are consumed in order for automation and tests.
   const lines=tty?null:rl[Symbol.asyncIterator]()
